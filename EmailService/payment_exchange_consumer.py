@@ -9,7 +9,11 @@ channel = connection.channel()
 
 channel.exchange_declare(exchange='payment-service-exchange', exchange_type='fanout')
 
-result = channel.queue_declare(queue='email-service-payment-exchange-queue', exclusive=False)
+result = channel.queue_declare(
+    queue='email-service-payment-exchange-queue',
+    exclusive=False,
+    durable=True
+)
 queue_name = result.method.queue
 
 channel.queue_bind(exchange='payment-service-exchange', queue=queue_name)
@@ -33,7 +37,7 @@ def callback(ch, method, properties, body):
         html_content = f'Order {order['id']} purchase has failed'
 
     send_email(Mail(
-        from_email='kristofers21@ru.is',
+        from_email='r3belpilot@gmail.com',
         to_emails=['kristoferorri1@gmail.com'],  # order['buyer_email'], order['merchant_email']
         subject=subject,
         html_content=html_content

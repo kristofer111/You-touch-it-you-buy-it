@@ -35,7 +35,7 @@ def create_product():
             quantity = req_body[Product.QUANTITY.value],
         )
     except KeyError as e:
-        return jsonify({"msg": f"Request body missing required attribute {str(e)}", "status": 412}), 412
+        return jsonify({'msg': f'Request body missing required attribute {str(e)}', 'status': 412}), 412
 
     new_id = product_repository.create_product(product)
 

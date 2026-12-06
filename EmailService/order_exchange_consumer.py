@@ -9,7 +9,11 @@ channel = connection.channel()
 
 channel.exchange_declare(exchange='order-service-exchange', exchange_type='fanout')
 
-result = channel.queue_declare(queue='email-service-order-exchange-queue', exclusive=False)
+result = channel.queue_declare(
+    queue='email-service-order-exchange-queue',
+    exclusive=False,
+    durable=True
+)
 queue_name = result.method.queue
 
 channel.queue_bind(exchange='order-service-exchange', queue=queue_name)
@@ -17,7 +21,7 @@ channel.queue_bind(exchange='order-service-exchange', queue=queue_name)
 print(' [*] Waiting for events. To exit press CTRL+C')
 
 def callback(ch, method, properties, body):
-    with open("latest_received_order_event.json", "w") as file:
+    with open('latest_received_order_event.json', 'w') as file:
         json.dump(body.decode('utf-8'), file, indent=4)
 
     e = json.loads(body)
@@ -29,11 +33,11 @@ def callback(ch, method, properties, body):
     # order(the price of the product with the discount).
 
     send_email(Mail(
-        from_email='kristofers21@ru.is',
+        from_email='r3belpilot@gmail.com',
         to_emails=['kristoferorri1@gmail.com'], # order['buyer_email'], order['merchant_email']
         subject='Order has been created',
         html_content=f'<strong>Order ID:</strong> {order['id']}, <strong>Product Name:</strong> {order['product_name']}, <strong>Price:</strong> {order['total_price']} V-Bucks'
-        ))
+    ))
 
 
 

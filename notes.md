@@ -372,6 +372,23 @@ docker volume prune -f
 docker system prune -a
 docker-compose up --build
 
+From the directory containing your compose.yaml or docker-compose.yml, rebuild the image and recreate the containers:
+
+````bash
+docker compose up --build
+````
+
+If you want to ignore Docker’s build cache too:
+
+````bash
+docker compose build --no-cache
+docker compose up
+````
+
+You usually don’t need to clear Docker’s entire cache for a WORKDIR change: --build should pick up the Dockerfile edit. Avoid docker system prune unless you specifically want to remove unused images, containers, and build cache across projects.
+
+Use ``docker compose up --build`` only when you also changed something that affects the image, such as the Dockerfile or files copied into it.
+
 
 Delete all entries from buyer-db:
 
@@ -469,3 +486,59 @@ pip install pika --break-system-packages
 
 class BuyerClient:
     # def __init__(self, base_url='http://host.docker.internal:8002', timeout=5.0):
+
+
+---
+
+```bash
+2026-12-06 16:27:11.571356+00:00 [error] <0.1268.0>  operation queue.declare caused a connection exception internal_error: "Feature `transient_nonexcl_queues` is deprecated.\nBy default, this feature is not permitted anymore.\nThe feature will be removed from a future major RabbitMQ version, regardless of the configuration; actual version to be determined.\nTo continue using this feature when it is not permitted by default, set the following parameter in your configuration:\n    \"deprecated_features.permit.transient_nonexcl_queues = true\""
+```
+
+One of the consumers declares a **non-durable, non-exclusive, non-auto-delete queue**, which newer RabbitMQ versions no longer permit by default. Pinning an older RabbitMQ image might hide the problem, but changing the queue declaration is the better fix.
+
+Both email consumers declare queues this way. In each file, change `queue_declare` to:
+
+```python
+result = channel.queue_declare(
+    queue='email-service-order-exchange-queue',
+    durable=True
+)
+```
+
+Use the corresponding payment queue name in `EmailService/payment_exchange_consumer.py`. Durable queues survive broker restarts, which fits these named queues. If you intend them to be temporary, use `auto_delete=True` instead.
+
+RabbitMQ keeps queue definitions in the `rabbitmq-data` volume. After changing the declaration, an existing queue with the same name but different settings can cause a `PRECONDITION_FAILED` error. For a local development setup where the queue data can be discarded, remove that volume and recreate the services:
+
+```powershell
+docker compose down -v
+docker compose up --build
+```
+
+`down -v` deletes **all** Compose-managed volumes, including your Postgres data. If you need to preserve database data, don’t run it; delete only the RabbitMQ queue or use a fresh RabbitMQ volume.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

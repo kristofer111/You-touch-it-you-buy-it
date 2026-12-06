@@ -101,7 +101,7 @@ services:
       - "8000:8000"
     working_dir: /app
     environment:
-      - FLASK_APP=WrapperAPI.app
+      - FLASK_APP=Gateway.app
       - FLASK_RUN_HOST=0.0.0.0
       - FLASK_RUN_PORT=8000
     networks:
@@ -128,7 +128,7 @@ services:
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
     healthcheck:
-      test: ["CMD", "bash", "-c", "rabbitmq-diagnostics -q ping && rabbitmq-diagnostics -q check_port_listener 5672"]
+      test: [ "CMD", "bash", "-c", "rabbitmq-diagnostics -q ping && rabbitmq-diagnostics -q check_port_listener 5672" ]
       interval: 3s
       timeout: 3s
       retries: 20
