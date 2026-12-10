@@ -524,6 +524,196 @@ docker compose up --build
 
 
 
+Yes. All three Dockerfiles can be improved, although **multi-stage builds alone won't provide a dramatic improvement** because these are Python services.
+
+The main opportunities are:
+
+1. Use a separate dependency-building stage.
+2. Avoid installing build dependencies in the production image.
+3. Use `python:3.12-slim` instead of the full Python image.
+4. Avoid running the application as root.
+5. Improve dependency installation and Docker layer caching.
+6. Use proper process management for services running multiple processes.
+
+## **1. BuyerService**
+
+Your current Dockerfile installs dependencies and copies the entire application into a single image.
+
+A multi-stage alternative:
+
+```
+
+# Stage 1: Build dependencies
+FROM python:3.12-slim AS builder
+
+WORKDIR /build
+
+COPY requirements.txt .
+
+RUN pip wheel --no-cache-dir --wheel-dir=/wheels -r requirements.txt
+
+
+# Stage 2: Production image
+FROM python:3.12-slim AS runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    FLASK_APP=app \
+    FLASK_RUN_HOST=0.0.0.0 \
+    FLASK_RUN_PORT=8000
+
+WORKDIR /app/BuyerService
+
+# Install dependencies without retaining build tools
+COPY --from=builder /wheels /wheels
+COPY requirements.txt .
+
+RUN pip install --no-cache-dir --no-index \
+    --find-links=/wheels -r requirements.txt \
+    && rm -rf /wheels \
+    && useradd --create-home appuser
+
+COPY --chown=appuser:appuser . .
+
+USER appuser
+
+EXPOSE 8000
+
+CMD ["flask", "run", "--host=0.0.0.0", "--port=8000"]
+
+```
+
+**Improvements:**
+
+- Dependencies are built separately.
+- The final image doesn't contain the wheel-building stage.
+- Python bytecode files are not generated.
+- Python output is sent directly to container logs.
+- The application runs as a non-root user.
+
+One important caveat: `flask run` is intended for development. For production, use Gunicorn or another production WSGI server.
+
+## **2. EmailService**
+
+Your current Dockerfile starts two consumers in the same container:
+
+```
+python order_exchange_consumer.py &
+python payment_exchange_consumer.py
+```
+
+This is something I'd change.
+
+Ideally, each consumer should run in its own container. This gives you independent restarts, scaling and health checks.
+
+You can use the same multi-stage approach:
+
+```
+
+# Stage 1: Build dependencies
+FROM python:3.12-slim AS builder
+
+WORKDIR /build
+
+COPY requirements.txt .
+
+RUN pip wheel --no-cache-dir --wheel-dir=/wheels -r requirements.txt
+
+
+# Stage 2: Runtime
+FROM python:3.12-slim AS runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /app/EmailService
+
+COPY --from=builder /wheels /wheels
+COPY requirements.txt .
+
+RUN pip install --no-cache-dir --no-index \
+    --find-links=/wheels -r requirements.txt \
+    && rm -rf /wheels \
+    && useradd --create-home appuser
+
+COPY --chown=appuser:appuser . .
+
+USER appuser
+
+CMD ["python", "order_exchange_consumer.py"]
+
+```
+
+Then configure two services in Docker Compose:
+
+```
+
+services:
+  order-consumer:
+    build:
+      context: ./EmailService
+    command: python order_exchange_consumer.py
+    restart: unless-stopped
+
+  payment-consumer:
+    build:
+      context: ./EmailService
+    command: python payment_exchange_consumer.py
+    restart: unless-stopped
+
+```
+
+Both containers use the same image, but execute different commands.
+
+This is preferable to running multiple independent processes inside one container.
+
+## **3. InventoryService**
+
+The same multi-stage pattern applies here.
+
+However, your InventoryService also starts a messaging consumer alongside Flask. I'd separate those processes as well.
+
+```
+
+# Stage 1: Build dependencies
+FROM python:3.12-slim AS builder
+
+WORKDIR /build
+
+COPY requirements.txt .
+
+RUN pip wheel --no-cache-dir --wheel-dir=/wheels -r requirements.txt
+
+
+# Stage 2: Runtime
+FROM python:3.12-slim AS runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    FLASK_APP=app \
+    FLASK_RUN_HOST=0.0.0.0 \
+    FLASK_RUN_PORT=8000
+
+WORKDIR /app/InventoryService
+
+COPY --from=builder /wheels /wheels
+COPY requirements.txt .
+
+RUN pip install --no-cache-dir --no-index \
+    --find-links=/wheels -r requirements.txt \
+    && rm -rf /wheels \
+    && useradd --create-home appuser
+
+COPY --chown=appuser:appuser . .
+
+USER appuser
+
+EXPOSE 8000
+
+CMD ["flask", "run", "--host=0.0.0.0", "--port=8000"]
+
+```
+
 
 
 

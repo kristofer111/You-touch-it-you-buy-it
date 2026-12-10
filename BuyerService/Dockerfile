@@ -1,17 +1,23 @@
-﻿FROM python:3.12.1
+﻿FROM python:3.12-slim AS builder
 
-WORKDIR /app/BuyerService
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        gcc libc6-dev libpq-dev \
+    && rm -rf /var/lib/apt/lists/*
 
+RUN python -m venv /opt/venv
 COPY requirements.txt .
+RUN /opt/venv/bin/pip install --no-cache-dir -r requirements.txt
 
-RUN pip install -r requirements.txt
 
+FROM python:3.12-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends libpq5 \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV PATH=/opt/venv/bin:$PATH
+WORKDIR /app/BuyerService
+COPY --from=builder /opt/venv /opt/venv
 COPY . .
-
-ENV FLASK_APP=app
-ENV FLASK_RUN_HOST=0.0.0.0
-ENV FLASK_RUN_PORT=8000
-
 EXPOSE 8000
 CMD ["flask", "run", "--host=0.0.0.0", "--port=8000"]
 
